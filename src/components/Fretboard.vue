@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 
 const props = defineProps<{
   activeNotes: number[];
@@ -7,25 +7,84 @@ const props = defineProps<{
 
 // Standard Tuning: E2, A2, D3, G3, B3, E4
 // MIDI numbers: E2=40, A2=45, D3=50, G3=55, B3=59, E4=64
-const stringBaseNotes = [64, 59, 55, 50, 45, 40]; // Top to bottom (High E to Low E)
-const stringNames = ['Mi', 'Si', 'Sol', 'Re', 'La', 'Mi'];
+const defaultTuning = [64, 59, 55, 50, 45, 40];
+const savedTuning = localStorage.getItem('guitarTuning');
+const stringBaseNotes = ref(savedTuning ? JSON.parse(savedTuning) : defaultTuning);
+
+watch(stringBaseNotes, (newTuning) => {
+    localStorage.setItem('guitarTuning', JSON.stringify(newTuning));
+}, { deep: true });
+
 const numFrets = 22;
 
+const notesLatin = ['Do', 'Do#', 'Re', 'Re#', 'Mi', 'Fa', 'Fa#', 'Sol', 'Sol#', 'La', 'La#', 'Si'];
+const notesAnglo = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+
+const savedNotation = localStorage.getItem('notationMode');
+const notationMode = ref<'latin' | 'anglo'>(savedNotation === 'anglo' ? 'anglo' : 'latin');
+
+watch(notationMode, (newMode) => {
+    localStorage.setItem('notationMode', newMode);
+});
+
+const getNoteLabel = (midiNote: number) => {
+    const index = midiNote % 12;
+    return notationMode.value === 'latin' ? notesLatin[index] : notesAnglo[index];
+};
+
 const isNoteActive = (stringIndex: number, fretIndex: number) => {
-  const noteValue = stringBaseNotes[stringIndex] + fretIndex;
+  const noteValue = stringBaseNotes.value[stringIndex] + fretIndex;
   return props.activeNotes.includes(noteValue);
 };
 
+const isFretActive = (fretIndex: number) => {
+    return stringBaseNotes.value.some((baseNote) => {
+        const noteValue = baseNote + fretIndex;
+        return props.activeNotes.includes(noteValue);
+    });
+};
+
 const getNoteName = (stringIndex: number, fretIndex: number) => {
-    const noteValue = stringBaseNotes[stringIndex] + fretIndex;
-    const notes = ['Do', 'Do#', 'Re', 'Re#', 'Mi', 'Fa', 'Fa#', 'Sol', 'Sol#', 'La', 'La#', 'Si'];
-    return notes[noteValue % 12];
+    const noteValue = stringBaseNotes.value[stringIndex] + fretIndex;
+    return getNoteLabel(noteValue);
 }
+
+
+
+const adjustTuning = (stringIndex: number, semitones: number) => {
+    stringBaseNotes.value[stringIndex] += semitones;
+};
+
+const emit = defineEmits<{
+  (e: 'noteOn', note: number): void;
+  (e: 'noteOff', note: number): void;
+}>();
+
+const handleNoteOn = (stringIndex: number, fretIndex: number) => {
+    const noteValue = stringBaseNotes.value[stringIndex] + fretIndex;
+    emit('noteOn', noteValue);
+};
+
+const handleNoteOff = (stringIndex: number, fretIndex: number) => {
+    const noteValue = stringBaseNotes.value[stringIndex] + fretIndex;
+    emit('noteOff', noteValue);
+};
 
 </script>
 
 <template>
   <div class="fretboard-container">
+    <div class="controls-header">
+        <div class="notation-selector">
+            <label>
+                <input type="radio" value="latin" v-model="notationMode"> Latin
+            </label>
+            <label>
+                <input type="radio" value="anglo" v-model="notationMode"> English
+            </label>
+        </div>
+    </div>
+
     <div class="fretboard">
       <!-- Render Strings -->
       <div
@@ -34,8 +93,12 @@ const getNoteName = (stringIndex: number, fretIndex: number) => {
         class="string"
       >
         <!-- Tuning Label -->
-        <div class="tuning-label">
-          {{ stringNames[stringIndex] }}
+        <div class="tuning-controls">
+            <button @click="adjustTuning(stringIndex, -1)" class="tune-btn">-</button>
+            <div class="tuning-label">
+                {{ getNoteLabel(baseNote) }}
+            </div>
+            <button @click="adjustTuning(stringIndex, 1)" class="tune-btn">+</button>
         </div>
 
         <!-- Render Frets for each string -->
@@ -44,6 +107,9 @@ const getNoteName = (stringIndex: number, fretIndex: number) => {
           :key="`fret-${fretIndex - 1}`"
           class="fret-cell"
           :class="{ 'open-string': fretIndex === 1 }"
+          @mousedown="handleNoteOn(stringIndex, fretIndex - 1)"
+          @mouseup="handleNoteOff(stringIndex, fretIndex - 1)"
+          @mouseleave="handleNoteOff(stringIndex, fretIndex - 1)"
         >
             <!-- Note Marker -->
             <div
@@ -63,7 +129,10 @@ const getNoteName = (stringIndex: number, fretIndex: number) => {
                 v-for="i in numFrets + 1"
                 :key="i"
                 class="fret-number"
-                :class="{ 'nut-number': i === 1 }"
+                :class="{
+                    'nut-number': i === 1,
+                    'active-fret': isFretActive(i - 1)
+                }"
              >
                 {{ i - 1 }}
              </span>
@@ -80,6 +149,35 @@ const getNoteName = (stringIndex: number, fretIndex: number) => {
   background: #222;
   border-radius: 10px;
   box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.controls-header {
+    display: flex;
+    justify-content: flex-end;
+}
+
+.notation-selector {
+    display: flex;
+    gap: 15px;
+    background: #333;
+    padding: 5px 15px;
+    border-radius: 20px;
+}
+
+.notation-selector label {
+    cursor: pointer;
+    color: #aaa;
+    font-size: 0.9rem;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.notation-selector input {
+    accent-color: var(--secondary-color);
 }
 
 .fretboard {
@@ -124,6 +222,7 @@ const getNoteName = (stringIndex: number, fretIndex: number) => {
   justify-content: center;
   align-items: center;
   z-index: 2;
+  cursor: pointer;
 }
 
 .open-string {
@@ -132,18 +231,44 @@ const getNoteName = (stringIndex: number, fretIndex: number) => {
     background: #1a1a1a;
 }
 
+.tuning-controls {
+    display: flex;
+    align-items: center;
+    margin-right: 10px;
+    z-index: 5;
+}
+
+.tune-btn {
+    background: #333;
+    border: none;
+    color: #888;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    cursor: pointer;
+    font-size: 0.8rem;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    transition: all 0.2s;
+}
+
+.tune-btn:hover {
+    background: #555;
+    color: #fff;
+}
+
 .tuning-label {
-  width: 40px;
+  width: 30px;
   text-align: center;
   font-weight: bold;
   color: #000;
   background: var(--primary-color);
-  margin-right: 10px;
-  z-index: 5;
   font-size: 0.9rem;
   padding: 4px 0;
   border-radius: 4px;
   box-shadow: 0 2px 5px rgba(0,0,0,0.5);
+  margin: 0 5px;
 }
 
 .note-marker {
@@ -180,8 +305,8 @@ const getNoteName = (stringIndex: number, fretIndex: number) => {
 }
 
 .tuning-label-spacer {
-    width: 40px; /* Match tuning-label width */
-    margin-right: 10px; /* Match tuning-label margin */
+    width: 80px; /* Match tuning-controls width */
+    margin-right: 10px;
     flex-shrink: 0;
 }
 
@@ -189,7 +314,16 @@ const getNoteName = (stringIndex: number, fretIndex: number) => {
     flex: 1;
     text-align: center;
     font-size: 0.8rem;
+    transition: all 0.1s;
 }
+
+.active-fret {
+    color: var(--secondary-color);
+    font-weight: bold;
+    text-shadow: 0 0 8px var(--secondary-color);
+    transform: scale(1.2);
+}
+
 .nut-number {
     flex: 0 0 50px;
 }

@@ -9,6 +9,18 @@ const { activeNotes, error, isSupported } = useMidi({
     onNoteOn: (note) => playNote(note),
     onNoteOff: (note) => stopNote(note)
 });
+
+const onManualNoteOn = (note: number) => {
+    if (!activeNotes.value.includes(note)) {
+        activeNotes.value.push(note);
+        playNote(note);
+    }
+};
+
+const onManualNoteOff = (note: number) => {
+    activeNotes.value = activeNotes.value.filter(n => n !== note);
+    stopNote(note);
+};
 </script>
 
 <template>
@@ -24,11 +36,15 @@ const { activeNotes, error, isSupported } = useMidi({
     </div>
 
     <div class="status-bar">
-      <span v-if="activeNotes.length === 0">Play a note on your MIDI keyboard...</span>
+      <span v-if="activeNotes.length === 0">Play a note on your MIDI keyboard or click the fretboard...</span>
       <span v-else>Active Notes: {{ activeNotes.join(', ') }}</span>
     </div>
 
-    <Fretboard :activeNotes="activeNotes" />
+    <Fretboard
+        :activeNotes="activeNotes"
+        @noteOn="onManualNoteOn"
+        @noteOff="onManualNoteOff"
+    />
 
     <div class="instructions">
         <p>Connect your MIDI keyboard and play to see the notes on the fretboard.</p>
