@@ -8,8 +8,19 @@ export function useMidi(callbacks?: {
   const error = ref<string | null>(null);
   const isSupported = ref<boolean>(false);
 
-  const onMidiMessage = (event: WebMidi.MIDIMessageEvent) => {
-    const [command, note, velocity] = event.data;
+  const onMidiMessage = (event: MIDIMessageEvent) => {
+    const data = event.data;
+    if (!data) {
+      return;
+    }
+
+    const command = data[0];
+    const note = data[1];
+    const velocity = data[2];
+
+    if (command === undefined || note === undefined || velocity === undefined) {
+      return;
+    }
 
     // MIDI Command constants
     // 144 = Note On (channel 1)
@@ -48,9 +59,10 @@ export function useMidi(callbacks?: {
       });
 
       // Handle new connections
-      midiAccess.onstatechange = (e: WebMidi.MIDIConnectionEvent) => {
-        if (e.port.type === 'input' && e.port.state === 'connected') {
-           e.port.onmidimessage = onMidiMessage;
+      midiAccess.onstatechange = (e: MIDIConnectionEvent) => {
+        const port = e.port;
+        if (port?.type === 'input' && port.state === 'connected') {
+           (port as MIDIInput).onmidimessage = onMidiMessage;
         }
       };
 

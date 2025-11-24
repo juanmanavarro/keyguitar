@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { ref, watch } from 'vue';
 
 const props = defineProps<{
   activeNotes: number[];
@@ -38,7 +38,7 @@ const isNoteActive = (stringIndex: number, fretIndex: number) => {
 };
 
 const isFretActive = (fretIndex: number) => {
-    return stringBaseNotes.value.some((baseNote) => {
+    return stringBaseNotes.value.some((baseNote: number) => {
         const noteValue = baseNote + fretIndex;
         return props.activeNotes.includes(noteValue);
     });
